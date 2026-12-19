@@ -1,0 +1,35 @@
+# Opens a GitHub issue when the Samsung signing certificate is close to expiring.
+# The TV stops running the launcher once the certificate expires, so renew before then.
+name: Certificate expiry reminder
+
+on:
+  schedule:
+    - cron: "0 16 1,15 * *"   # 1st and 15th of each month
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+env:
+  EXPIRES: "2027-12-19"       # author + distributor certificates (profile home2). Update after renewing.
+  WARN_DAYS: "45"
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check expiry and open an issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          days=$(( ( $(date -d "$EXPIRES" +%s) - $(date +%s) ) / 86400 ))
+          echo "Certificate expires $EXPIRES ($days days left)"
+          if [ "$days" -gt "$WARN_DAYS" ]; then exit 0; fi
+          title="Renew the Samsung TV certificate (expires $EXPIRES)"
+          if gh issue list -R "$REPO" --state open --search "$title in:title" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "Reminder issue already open"; exit 0
+          fi
+          gh issue create -R "$REPO" --title "$title" --body "The launcher's signing certificate expires on **$EXPIRES** ($days days left). After that the TV won't run the launcher.
+
+          Follow **Renewing the certificate** in the README, then update \`EXPIRES\` in \`.github/workflows/cert-reminder.yml\`."

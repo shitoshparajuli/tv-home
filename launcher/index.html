@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<style>
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;color:#fff;
+    font-family:"SamsungOne","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+
+  /* Background photos: two layers that crossfade, each slowly drifting */
+  .bg{position:absolute;left:0;top:0;width:1920px;height:1080px;background-size:cover;background-position:center;
+    opacity:0;transform:scale(1.0);transition:opacity 2s ease, transform 45s linear;will-change:opacity,transform}
+  .bg.on{opacity:1;transform:scale(1.07)}
+  #shade{position:absolute;left:0;top:0;width:1920px;height:1080px;
+    background:
+      radial-gradient(ellipse 1100px 650px at 0% 0%, rgba(0,0,0,.55), rgba(0,0,0,0) 70%),
+      linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.35) 26%, rgba(0,0,0,0) 48%);}
+
+  /* Clock */
+  #top{position:absolute;left:120px;top:84px;text-shadow:0 2px 6px rgba(0,0,0,.25),0 4px 40px rgba(0,0,0,.45)}
+  #clock{font-size:168px;font-weight:200;letter-spacing:-6px;line-height:1}
+  #ampm{font-size:44px;font-weight:300;letter-spacing:0;margin-left:10px;opacity:.85}
+  #date{font-size:38px;font-weight:300;margin-top:14px;opacity:.92}
+  #greet{font-size:30px;font-weight:300;margin-top:6px;opacity:.7}
+
+  /* Dock */
+  #dockwrap{position:absolute;left:0;right:0;bottom:92px;transition:opacity .6s ease, transform .6s ease}
+  body.idle #dockwrap{opacity:0;transform:translateY(40px)}
+  #label{position:relative;height:52px;white-space:nowrap;display:inline-block;transition:left .2s ease;font-size:34px;font-weight:500;letter-spacing:.3px;
+    text-shadow:0 2px 14px rgba(0,0,0,.6);margin-bottom:22px}
+  #dock{display:flex;justify-content:center}
+  .tile{position:relative;width:132px;height:132px;margin:0 11px;border-radius:30px;overflow:hidden;flex:none;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+    transform:scale(.92);opacity:.82;transition:transform .2s ease, opacity .2s ease, box-shadow .2s ease}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block}
+  .tile .txt{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;
+    font-size:24px;font-weight:600;padding:10px;box-sizing:border-box}
+  .tile .txt.word{font-size:30px;font-weight:700;letter-spacing:-.5px;line-height:1.02;text-transform:lowercase}
+  .tile svg{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px}
+  .tile.focus{transform:translateY(-14px) scale(1.16);opacity:1;
+    box-shadow:0 0 0 5px rgba(255,255,255,.95), 0 24px 50px rgba(0,0,0,.6)}
+
+  #credit{position:absolute;right:56px;bottom:30px;font-size:18px;opacity:.5;letter-spacing:.3px}
+
+  /* Xbox (HDMI) shown inside the launcher */
+  body.hdmi > *{visibility:hidden}
+  body.hdmi{background:transparent}
+</style>
+</head>
+<body>
+<div class="bg" id="bgA"></div>
+<div class="bg" id="bgB"></div>
+<div id="shade"></div>
+
+<div id="top">
+  <div><span id="clock"></span><span id="ampm"></span></div>
+  <div id="date"></div>
+  <div id="greet"></div>
+</div>
+
+<div id="dockwrap">
+  <div id="label"></div>
+  <div id="dock"></div>
+</div>
+<div id="credit"></div>
+
+<script>
+var SELF = "HmBase0001.HomeBase";
+var TV = "http://127.0.0.1:8001/api/v2/applications/";   // TV's local API: which store app is on screen
+var LOG = "__LOG_URL__";   // set by scripts/deploy.sh from MAC_IP in tv.env; left empty, logging is off
+
+var PHOTOS = [
+  {src:"img/bg1.jpg", by:"Tim de Groot"},       {src:"img/bg2.jpg", by:"Alexey Topolyanskiy"},
+  {src:"img/bg3.jpg", by:"Andrew Ridley"},      {src:"img/bg4.jpg", by:"Philippe Wuyts"},
+  {src:"img/bg5.jpg", by:"Christian Joudrey"},  {src:"img/bg6.jpg", by:"Steve Carter"},
+  {src:"img/bg7.jpg", by:"Stefan Kunze"},       {src:"img/bg8.jpg", by:"Kevin Young"}
+];
+var PHOTO_SECONDS = 45, IDLE_SECONDS = 60;
+
+// store = id for the TV's local API; tizen = id used to launch (and to fetch the TV's own icon).
+var APPS = [
+  {label:"YouTube",     store:"111299001912",  tizen:"9Ur5IzDKqV.TizenYouTube",   color:"#ffffff", svg:"youtube"},
+  {label:"Sling",       store:"3201707014448", tizen:"ZmmGjO6VKO.slingtv",        color:"#1f8fff"},
+  {label:"Xbox",        hdmi:true,                                                color:"#107c10"},
+  {label:"Prime Video", store:"3201910019365", tizen:"org.tizen.primevideo",      color:"#00a8e1", text:"prime<br>video"},
+  {label:"Peacock",     store:"3202006020991", tizen:"gzcc4LRFBF.Peacock",        color:"#000000"},
+  {label:"IBO Player",  store:"3202012022500", tizen:"gz3rVzUIC7.IBOPlayer",      color:"#f7931e"},
+  {label:"Disney+",     store:"3201901017640", tizen:"MCmYXNxgcu.DisneyPlus",     color:"#113ccf"},
+  {label:"Hulu",        store:"3201601007625", tizen:"LBUAQX1exg.Hulu",           color:"#1ce783"},
+  {label:"Max",         store:"3202301029760", tizen:"5b8c3eb16b.BeamCTVDev",     color:"#002be7"},
+  {label:"Apple TV",    store:"3201807016597", tizen:"com.samsung.tv.aria-video", color:"#1c1c1e"},
+  {label:"Twitch",      store:"3202203026841", tizen:"Jz7aUrV2Q4.Twitch",         color:"#9146ff"}
+];
+var idx = 0, tiles = [];
+
+function log(o){ if (!LOG || LOG.indexOf('__') === 0) return; try { var x = new XMLHttpRequest(); x.open('POST', LOG, true); x.setRequestHeader('Content-Type','application/json');
+  o.t = new Date().toTimeString().slice(0,8); x.send(JSON.stringify(o)); } catch(e){} }
+
+// ---- Background photos
+var layers = [document.getElementById('bgA'), document.getElementById('bgB')], front = 0, photo = Math.floor(Math.random()*PHOTOS.length);
+function showPhoto(){
+  var p = PHOTOS[photo], next = layers[1-front], img = new Image();
+  img.onload = function(){
+    next.style.transition = 'none'; next.classList.remove('on'); next.style.backgroundImage = 'url(' + p.src + ')';
+    void next.offsetWidth; next.style.transition = '';
+    next.classList.add('on'); layers[front].classList.remove('on'); front = 1 - front;
+    document.getElementById('credit').textContent = 'Photo · ' + p.by;
+  };
+  img.src = p.src;
+  photo = (photo + 1) % PHOTOS.length;
+}
+
+// ---- Dock
+var YOUTUBE = '<svg viewBox="0 0 64 64" style="width:88px;height:88px;margin:-44px 0 0 -44px">' +
+  '<rect x="4" y="14" width="56" height="38" rx="11" fill="#ff0033"/><path d="M27 24.5v17l14.5-8.5z" fill="#fff"/></svg>';
+var GAMEPAD = '<svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M20 22h24c7 0 11 6 12 14l2 9c1 5-4 8-8 5l-6-6H20l-6 6c-4 3-9 0-8-5l2-9c1-8 5-14 12-14z"/>' +
+  '<path d="M21 31v8M17 35h8"/><circle cx="42" cy="32" r="1.6" fill="#fff"/><circle cx="47" cy="37" r="1.6" fill="#fff"/></svg>';
+function iconFor(a){
+  try { return tizen.application.getAppInfo(a.tizen).iconPath; } catch(e){ return null; }
+}
+function render(){
+  var dock = document.getElementById('dock'), icons = {};
+  APPS.forEach(function(a){
+    var t = document.createElement('div');
+    t.className = 'tile'; t.style.background = a.color;
+    if (a.hdmi) { t.innerHTML = GAMEPAD; }
+    else if (a.svg === 'youtube') { t.innerHTML = YOUTUBE; }
+    else {
+      var path = (window.tizen && !a.text) ? iconFor(a) : null;
+      icons[a.label] = path;
+      if (path) {
+        var img = document.createElement('img');
+        img.onload = function(){ log({ev:'icon', app:a.label, w:img.naturalWidth, h:img.naturalHeight}); };
+        img.onerror = function(){ log({ev:'icon failed', app:a.label}); t.removeChild(img); t.innerHTML = '<div class="txt">' + a.label + '</div>'; };
+        img.src = path; t.appendChild(img);
+      } else t.innerHTML = '<div class="txt' + (a.text ? ' word' : '') + '">' + (a.text || a.label) + '</div>';
+    }
+    dock.appendChild(t); tiles.push(t);
+  });
+  log({ev:'icons', icons:icons});
+  focus(0);
+}
+function focus(i){
+  tiles[idx].classList.remove('focus'); idx = i; tiles[idx].classList.add('focus');
+  var l = document.getElementById('label'), t = tiles[idx];
+  l.textContent = APPS[idx].label;
+  l.style.left = (t.offsetLeft + t.offsetWidth/2 - l.offsetWidth/2) + 'px';
+}
+
+function get(url, cb){
+  var x = new XMLHttpRequest();
+  x.open('GET', url, true); x.timeout = 1500;
+  x.onload = function(){ try { cb(JSON.parse(x.responseText)); } catch(e){ cb(null); } };
+  x.onerror = x.ontimeout = function(){ cb(null); };
+  x.send();
+}
+
+// ---- Watcher: after opening an app from here, come back when it closes.
+// (This TV doesn't report its current input, so a broader "always come back" would also steal the Xbox/HDMI.)
+var watched = null, seen = false, misses = 0, watchStart = 0;
+function watch(a){ watched = a; seen = false; misses = 0; watchStart = Date.now(); }
+function loop(){
+  if (!watched || !document.hidden) return;
+  get(TV + watched.store, function(s){
+    if (!watched || !s) return;
+    if (s.visible) { seen = true; misses = 0; return; }
+    if (!seen) { if (Date.now() - watchStart > 30000) watched = null; return; } // never came up
+    if (++misses >= 2) {
+      log({ev:'reclaim', from: watched.label});
+      watched = null;
+      try { tizen.application.launch(SELF, null, function(){}); } catch(e){}
+    }
+  });
+}
+setInterval(loop, 1000);
+document.addEventListener('visibilitychange', function(){
+  log({ev: document.hidden ? 'hidden' : 'shown'});
+  if (!document.hidden) { wake(); if (watched && seen) watched = null; }
+});
+
+// ---- Xbox off -> back to the launcher.
+// Watches which HDMI devices the TV sees as connected. When the Xbox drops off (turned off),
+// leave the embedded Xbox view, or bring the launcher back if the TV had switched to it via HDMI-CEC.
+var hdmiWas = null;
+function hdmiKey(v){
+  return (v.connected || []).filter(function(s){ return s.type === 'HDMI'; })
+    .map(function(s){ return 'HDMI' + s.number + (s.signal === false ? '-nosignal' : ''); }).join(',');
+}
+function onVideoSource(v){
+  var now = hdmiKey(v);
+  if (now === hdmiWas) return;
+  log({ev:'hdmi change', from: hdmiWas, to: now, connected: v.connected, disconnected: v.disconnected, hidden: document.hidden});
+  var lost = hdmiWas !== null && hdmiWas.indexOf('HDMI1') !== -1 && (now.indexOf('HDMI1') === -1 || now.indexOf('HDMI1-nosignal') !== -1)
+             && hdmiWas.indexOf('HDMI1-nosignal') === -1;
+  hdmiWas = now;
+  if (!lost) return;
+  if (document.body.classList.contains('hdmi')) { closeHdmi(); return; }
+  if (document.hidden && !watched) {
+    log({ev:'reclaim', from:'Xbox off'});
+    try { tizen.application.launch(SELF, null, function(){}); } catch(e){}
+  }
+}
+function pollVideoSource(){
+  try { tizen.systeminfo.getPropertyValue('VIDEOSOURCE', onVideoSource, function(){}); } catch(e){}
+}
+if (window.tizen) {
+  try { tizen.systeminfo.addPropertyValueChangeListener('VIDEOSOURCE', onVideoSource); } catch(e){ log({ev:'vs listener failed', e:String(e)}); }
+  pollVideoSource(); setInterval(pollVideoSource, 2000);
+}
+
+// ---- Open things
+function openHdmi(){
+  try {
+    tizen.systeminfo.getPropertyValue('VIDEOSOURCE', function(v){
+      var hd = (v.connected || []).filter(function(s){ return s.type === 'HDMI'; });
+      if (!hd.length) return;
+      tizen.tvwindow.setSource(hd[0], function(){
+        tizen.tvwindow.show(function(){ document.body.classList.add('hdmi'); }, function(){}, ['0px','0px','1920px','1080px'], 'MAIN');
+      }, function(){}, 'MAIN');
+    }, function(){});
+  } catch(e){}
+}
+function closeHdmi(){
+  document.body.classList.remove('hdmi');
+  try { tizen.tvwindow.hide(function(){}, function(){}, 'MAIN'); } catch(e){}
+}
+function open(){
+  var a = APPS[idx];
+  if (!window.tizen) return;
+  if (a.hdmi) return openHdmi();
+  tizen.application.launch(a.tizen, function(){ watch(a); }, function(e){ log({ev:'launch failed', app:a.tizen, e:String(e && e.message)}); });
+}
+
+// ---- Clock & idle (ambient) mode
+var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function tick(){
+  var d = new Date(), h = d.getHours();
+  document.getElementById('clock').textContent = ((h%12)||12) + ':' + ('0'+d.getMinutes()).slice(-2);
+  document.getElementById('ampm').textContent = h < 12 ? 'AM' : 'PM';
+  document.getElementById('date').textContent = DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+  document.getElementById('greet').textContent = h<5 ? 'Good night' : h<12 ? 'Good morning' : h<18 ? 'Good afternoon' : 'Good evening';
+}
+var idleTimer = null;
+function wake(){
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function(){ document.body.classList.add('idle'); }, IDLE_SECONDS*1000);
+}
+
+document.addEventListener('keydown', function(e){
+  if (document.body.classList.contains('hdmi')) { if (e.keyCode === 10009) closeHdmi(); return; } // Back leaves Xbox
+  var wasIdle = document.body.classList.contains('idle');
+  wake();
+  if (wasIdle) return;                       // first press just brings the dock back
+  var n = tiles.length;
+  switch (e.keyCode){
+    case 37: if (idx > 0) focus(idx-1); break;
+    case 39: if (idx < n-1) focus(idx+1); break;
+    case 13: open(); break;
+    case 10009: break;                       // Back: stay on home
+  }
+});
+
+tick(); setInterval(tick, 5000);
+render();
+showPhoto(); setInterval(showPhoto, PHOTO_SECONDS*1000);
+wake();
+log({ev:'start'});
+
+</script>
+</body>
+</html>

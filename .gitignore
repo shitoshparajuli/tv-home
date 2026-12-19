@@ -1,0 +1,14 @@
+# Signing keys and certificates: never commit
+*.p12
+*.pfx
+*.pem
+SamsungCertificate/
+# Build output and local state
+*.wgt
+scripts/.remote-token
+.DS_Store
+# Raw photo downloads (the optimized copies live in launcher/img)
+assets-raw/
+
+# Local settings with your TV ID and addresses
+tv.env
